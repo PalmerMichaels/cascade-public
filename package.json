@@ -1,0 +1,26 @@
+{
+  "name": "cascade-public",
+  "version": "1.0.0",
+  "description": "Clean-room public TypeScript demo for cascading operational readiness planning.",
+  "main": "dist/src/cli.js",
+  "bin": {
+    "cascade-public": "dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "demo": "npm run build && node dist/src/cli.js demo",
+    "validate": "npm run build && node dist/src/cli.js validate data/seed.json",
+    "test": "npm run build && node --test dist/tests/*.test.js"
+  },
+  "keywords": [
+    "cascade",
+    "typescript",
+    "clean-room",
+    "demo"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

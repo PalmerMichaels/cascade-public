@@ -1,0 +1,130 @@
+{
+  "generatedAt": "2026-01-15T09:00:00.000Z",
+  "organization": {
+    "name": "Northstar Labs Demo Ops",
+    "description": "Synthetic operations team used for clean-room Cascade public testing."
+  },
+  "stages": [
+    {
+      "id": "intake",
+      "label": "Intake",
+      "order": 1,
+      "exitCriteria": [
+        "Request owner identified",
+        "Expected outcome documented"
+      ]
+    },
+    {
+      "id": "shape",
+      "label": "Shape",
+      "order": 2,
+      "exitCriteria": [
+        "Risks scored",
+        "Dependencies mapped"
+      ]
+    },
+    {
+      "id": "launch",
+      "label": "Launch",
+      "order": 3,
+      "exitCriteria": [
+        "Launch checklist accepted",
+        "Support owner assigned"
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "id": "owner-ava",
+      "name": "Ava Synthetic",
+      "capacityPoints": 13
+    },
+    {
+      "id": "owner-ben",
+      "name": "Ben Synthetic",
+      "capacityPoints": 10
+    },
+    {
+      "id": "owner-cy",
+      "name": "Cy Synthetic",
+      "capacityPoints": 8
+    }
+  ],
+  "workItems": [
+    {
+      "id": "wk-101",
+      "title": "Publish customer-facing rollout checklist",
+      "ownerId": "owner-ava",
+      "stageId": "launch",
+      "priority": 5,
+      "effortPoints": 5,
+      "risk": 0.18,
+      "blockedBy": [
+        "wk-103"
+      ],
+      "tags": [
+        "enablement",
+        "launch"
+      ]
+    },
+    {
+      "id": "wk-102",
+      "title": "Draft synthetic pilot success rubric",
+      "ownerId": "owner-ben",
+      "stageId": "shape",
+      "priority": 4,
+      "effortPoints": 3,
+      "risk": 0.24,
+      "blockedBy": [],
+      "tags": [
+        "pilot",
+        "measurement"
+      ]
+    },
+    {
+      "id": "wk-103",
+      "title": "Confirm demo dependency map",
+      "ownerId": "owner-cy",
+      "stageId": "shape",
+      "priority": 5,
+      "effortPoints": 4,
+      "risk": 0.31,
+      "blockedBy": [],
+      "tags": [
+        "dependency",
+        "readiness"
+      ]
+    },
+    {
+      "id": "wk-104",
+      "title": "Collect non-regulated sample requests",
+      "ownerId": "owner-ava",
+      "stageId": "intake",
+      "priority": 3,
+      "effortPoints": 2,
+      "risk": 0.08,
+      "blockedBy": [],
+      "tags": [
+        "intake",
+        "synthetic-data"
+      ]
+    },
+    {
+      "id": "wk-105",
+      "title": "Prepare handoff notes for support simulation",
+      "ownerId": "owner-ben",
+      "stageId": "launch",
+      "priority": 3,
+      "effortPoints": 6,
+      "risk": 0.39,
+      "blockedBy": [
+        "wk-102",
+        "wk-103"
+      ],
+      "tags": [
+        "support",
+        "handoff"
+      ]
+    }
+  ]
+}
