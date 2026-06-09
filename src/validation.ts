@@ -4,6 +4,8 @@ const connectorKinds = new Set(["drive", "chat", "wiki", "ticketing"]);
 const connectorStatuses = new Set(["connected", "needs_attention", "disabled"]);
 const documentStatuses = new Set(["indexed", "queued", "failed"]);
 const taskStatuses = new Set(["todo", "in_progress", "done"]);
+const workspaceRoles = new Set(["analyst", "reviewer", "approver"]);
+const approvalStatuses = new Set(["pending_review", "approved", "changes_requested"]);
 
 export function validateSeed(input: unknown): ValidationResult {
   const errors: string[] = [];
@@ -19,26 +21,55 @@ export function validateSeed(input: unknown): ValidationResult {
 
   validateWorkspace(input.workspace, errors);
   requireArray(input.connectors, "connectors", errors);
+  requireArray(input.users, "users", errors);
   requireArray(input.documents, "documents", errors);
   requireArray(input.queries, "queries", errors);
   requireArray(input.tasks, "tasks", errors);
+  requireArray(input.approvals, "approvals", errors);
+  requireArray(input.auditEvents, "auditEvents", errors);
 
   if (
     !Array.isArray(input.connectors) ||
+    !Array.isArray(input.users) ||
     !Array.isArray(input.documents) ||
     !Array.isArray(input.queries) ||
-    !Array.isArray(input.tasks)
+    !Array.isArray(input.tasks) ||
+    !Array.isArray(input.approvals) ||
+    !Array.isArray(input.auditEvents)
   ) {
     return { ok: false, errors };
   }
 
   const connectorIds = validateConnectors(input.connectors, errors);
+  const userIds = validateUsers(input.users, errors);
   const documentIds = validateDocuments(input.documents, connectorIds, errors);
   const citationIds = collectCitationIds(input.documents);
-  validateQueries(input.queries, citationIds, errors);
-  validateTasks(input.tasks, documentIds, errors);
+  const queryIds = validateQueries(input.queries, citationIds, errors);
+  validateTasks(input.tasks, documentIds, userIds, errors);
+  const approvalIds = validateApprovals(input.approvals, queryIds, userIds, input.users, errors);
+  validateAuditEvents(input.auditEvents, userIds, new Set([...connectorIds, ...documentIds, ...queryIds, ...approvalIds]), errors);
 
   return { ok: errors.length === 0, errors };
+}
+
+function validateUsers(users: unknown[], errors: string[]): Set<string> {
+  const ids = new Set<string>();
+  if (users.length === 0) {
+    errors.push("users must contain at least one synthetic workspace user");
+  }
+
+  users.forEach((user, index) => {
+    const path = `users[${index}]`;
+    if (!isRecord(user)) {
+      errors.push(`${path} must be an object`);
+      return;
+    }
+    requireUniqueStringId(user.id, `${path}.id`, ids, errors);
+    requireString(user.name, `${path}.name`, errors);
+    requireEnum(user.role, `${path}.role`, workspaceRoles, errors);
+  });
+
+  return ids;
 }
 
 export function assertValidSeed(input: unknown): asserts input is CascadeSeed {
@@ -139,7 +170,7 @@ function validateCitations(value: unknown, path: string, citationIds: Set<string
   });
 }
 
-function validateQueries(queries: unknown[], citationIds: Set<string>, errors: string[]): void {
+function validateQueries(queries: unknown[], citationIds: Set<string>, errors: string[]): Set<string> {
   const ids = new Set<string>();
   if (queries.length === 0) {
     errors.push("queries must contain at least one synthetic query");
@@ -156,6 +187,8 @@ function validateQueries(queries: unknown[], citationIds: Set<string>, errors: s
     requireString(query.question, `${path}.question`, errors);
     requireStringArray(query.requiredCitationIds, `${path}.requiredCitationIds`, errors, { minLength: 1 });
     requireStringArray(query.expectedTerms, `${path}.expectedTerms`, errors, { minLength: 1 });
+    requireNumber(query.confidenceThreshold, `${path}.confidenceThreshold`, errors, { min: 0, max: 1 });
+    requireStringArray(query.reviewFlags, `${path}.reviewFlags`, errors);
 
     if (Array.isArray(query.requiredCitationIds)) {
       query.requiredCitationIds.forEach((citationId, citationIndex) => {
@@ -165,9 +198,11 @@ function validateQueries(queries: unknown[], citationIds: Set<string>, errors: s
       });
     }
   });
+
+  return ids;
 }
 
-function validateTasks(tasks: unknown[], documentIds: Set<string>, errors: string[]): void {
+function validateTasks(tasks: unknown[], documentIds: Set<string>, userIds: Set<string>, errors: string[]): void {
   const ids = new Set<string>();
   tasks.forEach((task, index) => {
     const path = `tasks[${index}]`;
@@ -179,7 +214,10 @@ function validateTasks(tasks: unknown[], documentIds: Set<string>, errors: strin
     requireUniqueStringId(task.id, `${path}.id`, ids, errors);
     requireString(task.title, `${path}.title`, errors);
     requireEnum(task.status, `${path}.status`, taskStatuses, errors);
-    requireString(task.owner, `${path}.owner`, errors);
+    requireString(task.ownerUserId, `${path}.ownerUserId`, errors);
+    if (typeof task.ownerUserId === "string" && !userIds.has(task.ownerUserId)) {
+      errors.push(`${path}.ownerUserId references unknown user '${task.ownerUserId}'`);
+    }
     requireStringArray(task.relatedDocumentIds, `${path}.relatedDocumentIds`, errors);
 
     if (Array.isArray(task.relatedDocumentIds)) {
@@ -188,6 +226,75 @@ function validateTasks(tasks: unknown[], documentIds: Set<string>, errors: strin
           errors.push(`${path}.relatedDocumentIds[${documentIndex}] references unknown document '${documentId}'`);
         }
       });
+    }
+  });
+}
+
+function validateApprovals(
+  approvals: unknown[],
+  queryIds: Set<string>,
+  userIds: Set<string>,
+  users: unknown[],
+  errors: string[]
+): Set<string> {
+  const ids = new Set<string>();
+  const rolesByUserId = new Map(
+    users.filter(isRecord).map((user) => [user.id, user.role]).filter((entry): entry is [string, string] => typeof entry[0] === "string" && typeof entry[1] === "string")
+  );
+
+  approvals.forEach((approval, index) => {
+    const path = `approvals[${index}]`;
+    if (!isRecord(approval)) {
+      errors.push(`${path} must be an object`);
+      return;
+    }
+    requireUniqueStringId(approval.id, `${path}.id`, ids, errors);
+    requireString(approval.queryId, `${path}.queryId`, errors);
+    if (typeof approval.queryId === "string" && !queryIds.has(approval.queryId)) {
+      errors.push(`${path}.queryId references unknown query '${approval.queryId}'`);
+    }
+    requireString(approval.requestedByUserId, `${path}.requestedByUserId`, errors);
+    if (typeof approval.requestedByUserId === "string" && !userIds.has(approval.requestedByUserId)) {
+      errors.push(`${path}.requestedByUserId references unknown user '${approval.requestedByUserId}'`);
+    }
+    requireString(approval.reviewerUserId, `${path}.reviewerUserId`, errors);
+    if (typeof approval.reviewerUserId === "string" && !userIds.has(approval.reviewerUserId)) {
+      errors.push(`${path}.reviewerUserId references unknown user '${approval.reviewerUserId}'`);
+    }
+    if (typeof approval.reviewerUserId === "string") {
+      const role = rolesByUserId.get(approval.reviewerUserId);
+      if (role !== "reviewer" && role !== "approver") {
+        errors.push(`${path}.reviewerUserId must reference a reviewer or approver role`);
+      }
+    }
+    requireEnum(approval.status, `${path}.status`, approvalStatuses, errors);
+    requireString(approval.notes, `${path}.notes`, errors);
+  });
+
+  return ids;
+}
+
+function validateAuditEvents(auditEvents: unknown[], userIds: Set<string>, targetIds: Set<string>, errors: string[]): void {
+  const ids = new Set<string>();
+  auditEvents.forEach((event, index) => {
+    const path = `auditEvents[${index}]`;
+    if (!isRecord(event)) {
+      errors.push(`${path} must be an object`);
+      return;
+    }
+    requireUniqueStringId(event.id, `${path}.id`, ids, errors);
+    requireString(event.actorUserId, `${path}.actorUserId`, errors);
+    if (typeof event.actorUserId === "string" && !userIds.has(event.actorUserId)) {
+      errors.push(`${path}.actorUserId references unknown user '${event.actorUserId}'`);
+    }
+    requireString(event.action, `${path}.action`, errors);
+    requireString(event.targetId, `${path}.targetId`, errors);
+    if (typeof event.targetId === "string" && !targetIds.has(event.targetId)) {
+      errors.push(`${path}.targetId references unknown audit target '${event.targetId}'`);
+    }
+    requireString(event.timestamp, `${path}.timestamp`, errors);
+    if (typeof event.timestamp === "string" && Number.isNaN(Date.parse(event.timestamp))) {
+      errors.push(`${path}.timestamp must be an ISO-compatible date string`);
     }
   });
 }
@@ -250,6 +357,24 @@ function requireStringArray(
       errors.push(`${path}[${index}] must be a non-empty string`);
     }
   });
+}
+
+function requireNumber(
+  value: unknown,
+  path: string,
+  errors: string[],
+  options: { min?: number; max?: number } = {}
+): void {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    errors.push(`${path} must be a finite number`);
+    return;
+  }
+  if (options.min !== undefined && value < options.min) {
+    errors.push(`${path} must be greater than or equal to ${options.min}`);
+  }
+  if (options.max !== undefined && value > options.max) {
+    errors.push(`${path} must be less than or equal to ${options.max}`);
+  }
 }
 
 function requireEnum(value: unknown, path: string, allowed: Set<string>, errors: string[]): void {

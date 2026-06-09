@@ -19,6 +19,18 @@ const validSeed: CascadeSeed = {
       mocked: true
     }
   ],
+  users: [
+    {
+      id: "user-analyst",
+      name: "Ava Synthetic",
+      role: "analyst"
+    },
+    {
+      id: "user-reviewer",
+      name: "Ben Synthetic",
+      role: "reviewer"
+    }
+  ],
   documents: [
     {
       id: "doc-test",
@@ -41,7 +53,9 @@ const validSeed: CascadeSeed = {
       id: "qry-test",
       question: "What evidence supports the brief?",
       requiredCitationIds: ["cite-test"],
-      expectedTerms: ["cited brief"]
+      expectedTerms: ["cited brief"],
+      confidenceThreshold: 0.75,
+      reviewFlags: ["synthetic-review"]
     }
   ],
   tasks: [
@@ -49,8 +63,27 @@ const validSeed: CascadeSeed = {
       id: "task-test",
       title: "Review synthetic brief",
       status: "todo",
-      owner: "Ava Synthetic",
+      ownerUserId: "user-analyst",
       relatedDocumentIds: ["doc-test"]
+    }
+  ],
+  approvals: [
+    {
+      id: "approval-test",
+      queryId: "qry-test",
+      requestedByUserId: "user-analyst",
+      reviewerUserId: "user-reviewer",
+      status: "pending_review",
+      notes: "Synthetic reviewer approval required."
+    }
+  ],
+  auditEvents: [
+    {
+      id: "audit-test",
+      actorUserId: "user-analyst",
+      action: "cited_answer_generated",
+      targetId: "qry-test",
+      timestamp: "2026-01-15T09:00:00.000Z"
     }
   ]
 };
@@ -97,5 +130,44 @@ describe("validateSeed", () => {
     assert.equal(result.ok, false);
     assert.match(result.errors.join("\n"), /unknown citation 'missing-citation'/);
     assert.match(result.errors.join("\n"), /unknown document 'missing-document'/);
+  });
+
+  it("rejects analyst-only approval reviewers", () => {
+    const invalid: CascadeSeed = {
+      ...validSeed,
+      approvals: [
+        {
+          ...validSeed.approvals[0],
+          reviewerUserId: "user-analyst"
+        }
+      ]
+    };
+
+    const result = validateSeed(invalid);
+    assert.equal(result.ok, false);
+    assert.match(result.errors.join("\n"), /must reference a reviewer or approver role/);
+  });
+
+  it("rejects invalid confidence thresholds and audit targets", () => {
+    const invalid: CascadeSeed = {
+      ...validSeed,
+      queries: [
+        {
+          ...validSeed.queries[0],
+          confidenceThreshold: 1.5
+        }
+      ],
+      auditEvents: [
+        {
+          ...validSeed.auditEvents[0],
+          targetId: "missing-target"
+        }
+      ]
+    };
+
+    const result = validateSeed(invalid);
+    assert.equal(result.ok, false);
+    assert.match(result.errors.join("\n"), /confidenceThreshold must be less than or equal to 1/);
+    assert.match(result.errors.join("\n"), /unknown audit target 'missing-target'/);
   });
 });

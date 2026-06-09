@@ -28,6 +28,23 @@
       "mocked": true
     }
   ],
+  "users": [
+    {
+      "id": "user-ava",
+      "name": "Ava Synthetic",
+      "role": "analyst"
+    },
+    {
+      "id": "user-ben",
+      "name": "Ben Synthetic",
+      "role": "reviewer"
+    },
+    {
+      "id": "user-cy",
+      "name": "Cy Synthetic",
+      "role": "approver"
+    }
+  ],
   "documents": [
     {
       "id": "doc-onboarding-brief",
@@ -87,6 +104,10 @@
         "cited brief",
         "assumptions",
         "owner"
+      ],
+      "confidenceThreshold": 0.8,
+      "reviewFlags": [
+        "requires-review-before-sharing"
       ]
     },
     {
@@ -99,6 +120,10 @@
         "unresolved questions",
         "follow-up tasks",
         "missing evidence"
+      ],
+      "confidenceThreshold": 0.75,
+      "reviewFlags": [
+        "leadership-facing-summary"
       ]
     }
   ],
@@ -107,7 +132,7 @@
       "id": "task-ingest-drive",
       "title": "Review mock drive ingestion results",
       "status": "done",
-      "owner": "Ava Synthetic",
+      "ownerUserId": "user-ava",
       "relatedDocumentIds": [
         "doc-onboarding-brief"
       ]
@@ -116,7 +141,7 @@
       "id": "task-wiki-attention",
       "title": "Resolve mock wiki connector attention state",
       "status": "in_progress",
-      "owner": "Ben Synthetic",
+      "ownerUserId": "user-ben",
       "relatedDocumentIds": [
         "doc-renewal-playbook"
       ]
@@ -125,10 +150,51 @@
       "id": "task-launch-evidence",
       "title": "Capture missing launch evidence before leadership summary",
       "status": "todo",
-      "owner": "Cy Synthetic",
+      "ownerUserId": "user-cy",
       "relatedDocumentIds": [
         "doc-product-thread"
       ]
+    }
+  ],
+  "approvals": [
+    {
+      "id": "approval-renewal-brief",
+      "queryId": "qry-renewal-brief",
+      "requestedByUserId": "user-ava",
+      "reviewerUserId": "user-ben",
+      "status": "pending_review",
+      "notes": "Synthetic analyst requests reviewer signoff before sharing distilled renewal intelligence."
+    },
+    {
+      "id": "approval-launch-summary",
+      "queryId": "qry-launch-gaps",
+      "requestedByUserId": "user-ben",
+      "reviewerUserId": "user-cy",
+      "status": "changes_requested",
+      "notes": "Synthetic approver asks for missing evidence to be captured before leadership distribution."
+    }
+  ],
+  "auditEvents": [
+    {
+      "id": "audit-ingest-drive",
+      "actorUserId": "user-ava",
+      "action": "mock_connector_ingested",
+      "targetId": "conn-drive-demo",
+      "timestamp": "2026-01-15T09:01:00.000Z"
+    },
+    {
+      "id": "audit-answer-renewal",
+      "actorUserId": "user-ava",
+      "action": "cited_answer_generated",
+      "targetId": "qry-renewal-brief",
+      "timestamp": "2026-01-15T09:05:00.000Z"
+    },
+    {
+      "id": "audit-review-launch",
+      "actorUserId": "user-cy",
+      "action": "changes_requested",
+      "targetId": "approval-launch-summary",
+      "timestamp": "2026-01-15T09:08:00.000Z"
     }
   ]
 }

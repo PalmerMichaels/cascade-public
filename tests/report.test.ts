@@ -26,6 +26,18 @@ const seed: CascadeSeed = {
       mocked: true
     }
   ],
+  users: [
+    {
+      id: "user-analyst",
+      name: "Ava Synthetic",
+      role: "analyst"
+    },
+    {
+      id: "user-reviewer",
+      name: "Ben Synthetic",
+      role: "reviewer"
+    }
+  ],
   documents: [
     {
       id: "doc-brief",
@@ -63,7 +75,9 @@ const seed: CascadeSeed = {
       id: "qry-brief",
       question: "How should the team write a cited brief?",
       requiredCitationIds: ["cite-brief"],
-      expectedTerms: ["cited brief", "assumptions", "owner"]
+      expectedTerms: ["cited brief", "assumptions", "owner"],
+      confidenceThreshold: 0.95,
+      reviewFlags: ["executive-facing"]
     }
   ],
   tasks: [
@@ -71,8 +85,27 @@ const seed: CascadeSeed = {
       id: "task-open",
       title: "Resolve wiki attention",
       status: "in_progress",
-      owner: "Ava Synthetic",
+      ownerUserId: "user-analyst",
       relatedDocumentIds: ["doc-queued"]
+    }
+  ],
+  approvals: [
+    {
+      id: "approval-brief",
+      queryId: "qry-brief",
+      requestedByUserId: "user-analyst",
+      reviewerUserId: "user-reviewer",
+      status: "pending_review",
+      notes: "Synthetic review gate."
+    }
+  ],
+  auditEvents: [
+    {
+      id: "audit-brief",
+      actorUserId: "user-analyst",
+      action: "cited_answer_generated",
+      targetId: "qry-brief",
+      timestamp: "2026-01-15T09:00:00.000Z"
     }
   ]
 };
@@ -86,14 +119,20 @@ describe("createKnowledgeReport", () => {
     assert.equal(report.ingestionSummaries[1].queuedDocuments, 1);
     assert.equal(report.answers[0].citations[0].id, "cite-brief");
     assert.equal(report.answers[0].unsupportedTerms.length, 0);
+    assert.equal(report.answers[0].reviewRequired, true);
+    assert.equal(report.approvalSummary.pendingReview, 1);
+    assert.equal(report.auditEventCount, 1);
     assert.equal(report.taskSummary.inProgress, 1);
     assert.ok(report.recommendedActions.some((action) => action.includes("Mock Wiki")));
+    assert.ok(report.recommendedActions.some((action) => action.includes("reviewer approval")));
   });
 
   it("renders clean-room and no-accuracy-guarantee disclaimers", () => {
     const output = renderReport(createKnowledgeReport(seed));
 
     assert.match(output, /Cascade Public Enterprise Knowledge Report/);
+    assert.match(output, /Confidence: /);
+    assert.match(output, /Role-Aware Approvals and Audit/);
     assert.match(output, /Citations: Brief, paragraph 1/);
     assert.match(output, /no proprietary documents, real connectors, credentials, private datasets/);
     assert.match(output, /not accuracy guarantees/);

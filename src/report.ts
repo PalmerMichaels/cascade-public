@@ -7,6 +7,7 @@ import {
   KnowledgeDocument,
   KnowledgeQuery,
   KnowledgeReport,
+  ApprovalSummary,
   RetrievedDocument,
   TaskSummary
 } from "./types";
@@ -20,6 +21,8 @@ export function createKnowledgeReport(seed: CascadeSeed): KnowledgeReport {
     ingestionSummaries: seed.connectors.map((connector) => summarizeConnector(connector, seed.documents)),
     answers,
     taskSummary: summarizeTasks(seed),
+    approvalSummary: summarizeApprovals(seed),
+    auditEventCount: seed.auditEvents.length,
     recommendedActions: createRecommendedActions(seed, answers)
   };
 }
@@ -43,6 +46,10 @@ export function renderReport(report: KnowledgeReport): string {
   report.answers.forEach((answer) => {
     lines.push(`- ${answer.question}`);
     lines.push(`  ${answer.answer}`);
+    lines.push(`  Confidence: ${Math.round(answer.confidence * 100)}%; review required: ${answer.reviewRequired}`);
+    if (answer.reviewFlags.length > 0) {
+      lines.push(`  Review flags: ${answer.reviewFlags.join(", ")}`);
+    }
     lines.push(`  Citations: ${answer.citations.map((citation) => citation.label).join("; ")}`);
     if (answer.unsupportedTerms.length > 0) {
       lines.push(`  Unsupported expected terms: ${answer.unsupportedTerms.join(", ")}`);
@@ -53,6 +60,12 @@ export function renderReport(report: KnowledgeReport): string {
   lines.push(
     `- Todo: ${report.taskSummary.todo}; in progress: ${report.taskSummary.inProgress}; done: ${report.taskSummary.done}`
   );
+
+  lines.push("", "Role-Aware Approvals and Audit");
+  lines.push(
+    `- Pending review: ${report.approvalSummary.pendingReview}; approved: ${report.approvalSummary.approved}; changes requested: ${report.approvalSummary.changesRequested}`
+  );
+  lines.push(`- Audit events: ${report.auditEventCount}`);
 
   lines.push("", "Recommended Actions");
   report.recommendedActions.forEach((action) => lines.push(`- ${action}`));
@@ -88,11 +101,16 @@ function answerQuery(documents: KnowledgeDocument[], query: KnowledgeQuery): Cit
     .filter((citation): citation is Citation => citation !== undefined);
   const supportText = retrievedDocuments.map((match) => match.document.body.toLowerCase()).join(" ");
   const unsupportedTerms = query.expectedTerms.filter((term) => !supportText.includes(term.toLowerCase()));
+  const confidence = calculateConfidence(query, retrievedDocuments, citations, unsupportedTerms);
+  const reviewRequired = confidence < query.confidenceThreshold || query.reviewFlags.length > 0;
 
   return {
     queryId: query.id,
     question: query.question,
     answer: summarizeRetrievedKnowledge(query, retrievedDocuments),
+    confidence,
+    reviewRequired,
+    reviewFlags: query.reviewFlags,
     citations,
     retrievedDocuments,
     unsupportedTerms
@@ -140,18 +158,33 @@ function summarizeTasks(seed: CascadeSeed): TaskSummary {
   };
 }
 
+function summarizeApprovals(seed: CascadeSeed): ApprovalSummary {
+  return {
+    pendingReview: seed.approvals.filter((approval) => approval.status === "pending_review").length,
+    approved: seed.approvals.filter((approval) => approval.status === "approved").length,
+    changesRequested: seed.approvals.filter((approval) => approval.status === "changes_requested").length
+  };
+}
+
 function createRecommendedActions(seed: CascadeSeed, answers: CitedAnswer[]): string[] {
   const actions: string[] = [];
   const needsAttention = seed.connectors.filter((connector) => connector.status === "needs_attention");
   const openTasks = seed.tasks.filter((task) => task.status !== "done");
   const unsupported = answers.filter((answer) => answer.unsupportedTerms.length > 0);
+  const reviewRequired = answers.filter((answer) => answer.reviewRequired);
+  const usersById = new Map(seed.users.map((user) => [user.id, user]));
 
   needsAttention.forEach((connector) => {
     actions.push(`Review mocked connector '${connector.displayName}' before relying on newly ingested synthetic notes.`);
   });
 
   openTasks.forEach((task) => {
-    actions.push(`Track workspace task '${task.title}' with owner ${task.owner}.`);
+    const owner = usersById.get(task.ownerUserId);
+    actions.push(`Track workspace task '${task.title}' with owner ${owner?.name ?? task.ownerUserId}.`);
+  });
+
+  reviewRequired.forEach((answer) => {
+    actions.push(`Route '${answer.question}' through reviewer approval before sharing distilled intelligence.`);
   });
 
   unsupported.forEach((answer) => {
@@ -163,6 +196,18 @@ function createRecommendedActions(seed: CascadeSeed, answers: CitedAnswer[]): st
   }
 
   return [...new Set(actions)];
+}
+
+function calculateConfidence(
+  query: KnowledgeQuery,
+  retrievedDocuments: RetrievedDocument[],
+  citations: Citation[],
+  unsupportedTerms: string[]
+): number {
+  const expectedCoverage = query.expectedTerms.length === 0 ? 1 : 1 - unsupportedTerms.length / query.expectedTerms.length;
+  const citationCoverage = query.requiredCitationIds.length === 0 ? 1 : citations.length / query.requiredCitationIds.length;
+  const retrievalCoverage = Math.min(retrievedDocuments.length / 3, 1);
+  return Math.round((expectedCoverage * 0.45 + citationCoverage * 0.4 + retrievalCoverage * 0.15) * 100) / 100;
 }
 
 function findCitation(documents: KnowledgeDocument[], citationId: string): Citation | undefined {
