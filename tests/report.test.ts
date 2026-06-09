@@ -1,79 +1,101 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createCascadeReport, renderReport } from "../src/report";
+import { createKnowledgeReport, renderReport } from "../src/report";
 import { CascadeSeed } from "../src/types";
 
 const seed: CascadeSeed = {
   generatedAt: "2026-01-15T09:00:00.000Z",
-  organization: {
-    name: "Synthetic Org",
-    description: "Synthetic-only test organization"
+  workspace: {
+    id: "ws-test",
+    name: "Synthetic Workspace",
+    description: "Synthetic-only workspace"
   },
-  stages: [
+  connectors: [
     {
-      id: "shape",
-      label: "Shape",
-      order: 1,
-      exitCriteria: ["Scoped"]
+      id: "conn-drive",
+      kind: "drive",
+      displayName: "Mock Drive",
+      status: "connected",
+      mocked: true
     },
     {
-      id: "launch",
-      label: "Launch",
-      order: 2,
-      exitCriteria: ["Ready"]
+      id: "conn-wiki",
+      kind: "wiki",
+      displayName: "Mock Wiki",
+      status: "needs_attention",
+      mocked: true
     }
   ],
-  resources: [
+  documents: [
     {
-      id: "owner-one",
-      name: "Owner One",
-      capacityPoints: 4
-    }
-  ],
-  workItems: [
-    {
-      id: "item-one",
-      title: "High readiness work",
-      ownerId: "owner-one",
-      stageId: "shape",
-      priority: 5,
-      effortPoints: 2,
-      risk: 0.1,
-      blockedBy: [],
-      tags: ["shape"]
+      id: "doc-brief",
+      connectorId: "conn-drive",
+      title: "Synthetic Cited Brief",
+      source: "mock-drive://brief",
+      classification: "synthetic",
+      status: "indexed",
+      body: "The cited brief separates assumptions from facts and names an owner.",
+      citations: [
+        {
+          id: "cite-brief",
+          label: "Brief, paragraph 1"
+        }
+      ]
     },
     {
-      id: "item-two",
-      title: "Blocked launch work",
-      ownerId: "owner-one",
-      stageId: "launch",
-      priority: 4,
-      effortPoints: 4,
-      risk: 0.5,
-      blockedBy: ["item-one"],
-      tags: ["launch"]
+      id: "doc-queued",
+      connectorId: "conn-wiki",
+      title: "Queued Evidence",
+      source: "mock-wiki://queued",
+      classification: "synthetic",
+      status: "queued",
+      body: "Queued synthetic evidence.",
+      citations: [
+        {
+          id: "cite-queued",
+          label: "Queued, paragraph 1"
+        }
+      ]
+    }
+  ],
+  queries: [
+    {
+      id: "qry-brief",
+      question: "How should the team write a cited brief?",
+      requiredCitationIds: ["cite-brief"],
+      expectedTerms: ["cited brief", "assumptions", "owner"]
+    }
+  ],
+  tasks: [
+    {
+      id: "task-open",
+      title: "Resolve wiki attention",
+      status: "in_progress",
+      owner: "Ava Synthetic",
+      relatedDocumentIds: ["doc-queued"]
     }
   ]
 };
 
-describe("createCascadeReport", () => {
-  it("creates deterministic stage, load, and recommendation output", () => {
-    const report = createCascadeReport(seed);
+describe("createKnowledgeReport", () => {
+  it("creates ingestion, retrieval, citation, and task summaries", () => {
+    const report = createKnowledgeReport(seed);
 
-    assert.equal(report.organizationName, "Synthetic Org");
-    assert.equal(report.ownerLoads[0].assignedPoints, 6);
-    assert.equal(report.ownerLoads[0].utilization, 1.5);
-    assert.equal(report.stageSummaries.length, 2);
-    assert.equal(report.stageSummaries[1].blockedCount, 1);
-    assert.ok(report.recommendedActions.some((action) => action.includes("Clear blockers")));
-    assert.ok(report.recommendedActions.some((action) => action.includes("Rebalance Owner One")));
+    assert.equal(report.workspaceName, "Synthetic Workspace");
+    assert.equal(report.ingestionSummaries[0].indexedDocuments, 1);
+    assert.equal(report.ingestionSummaries[1].queuedDocuments, 1);
+    assert.equal(report.answers[0].citations[0].id, "cite-brief");
+    assert.equal(report.answers[0].unsupportedTerms.length, 0);
+    assert.equal(report.taskSummary.inProgress, 1);
+    assert.ok(report.recommendedActions.some((action) => action.includes("Mock Wiki")));
   });
 
-  it("renders the clean-room disclaimer", () => {
-    const output = renderReport(createCascadeReport(seed));
+  it("renders clean-room and no-accuracy-guarantee disclaimers", () => {
+    const output = renderReport(createKnowledgeReport(seed));
 
-    assert.match(output, /Cascade Public Readiness Report/);
-    assert.match(output, /clean-room demo only/);
-    assert.match(output, /not for regulated medical, financial, legal, compliance, or production operational decisions/);
+    assert.match(output, /Cascade Public Enterprise Knowledge Report/);
+    assert.match(output, /Citations: Brief, paragraph 1/);
+    assert.match(output, /no proprietary documents, real connectors, credentials, private datasets/);
+    assert.match(output, /not accuracy guarantees/);
   });
 });

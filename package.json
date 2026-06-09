@@ -1,7 +1,7 @@
 {
   "name": "cascade-public",
   "version": "1.0.0",
-  "description": "Clean-room public TypeScript demo for cascading operational readiness planning.",
+  "description": "Clean-room public TypeScript demo for synthetic enterprise knowledge ingestion, retrieval, and cited distillation.",
   "main": "dist/src/cli.js",
   "bin": {
     "cascade-public": "dist/src/cli.js"
@@ -14,6 +14,9 @@
   },
   "keywords": [
     "cascade",
+    "enterprise-knowledge",
+    "retrieval",
+    "citations",
     "typescript",
     "clean-room",
     "demo"

@@ -1,23 +1,33 @@
 # Cascade Public
 
-Cascade Public is a clean-room TypeScript CLI demo that turns synthetic operational planning data into a deterministic readiness report. It is intentionally small, auditable, and self-contained for public evaluation.
+Cascade Public is a clean-room TypeScript CLI demo for an enterprise knowledge workflow inspired by Cascade. It ingests synthetic documents from mocked connectors, retrieves relevant knowledge for synthetic questions, produces cited distilled answers, and tracks workspace tasks/statuses.
 
 ## What It Does
 
-- Validates Cascade-style seed data for stages, owners, work items, dependencies, priorities, risk, and capacity.
-- Computes readiness scores for work items and stages.
-- Highlights blocked work and overloaded owners.
-- Prints recommended next actions from fully synthetic inputs.
+- Validates synthetic enterprise knowledge seed data.
+- Models mocked connectors for drive, chat, wiki, and ticketing-style sources.
+- Summarizes ingestion status across indexed, queued, and failed synthetic documents.
+- Retrieves indexed synthetic documents for workspace questions.
+- Produces deterministic cited answers using only citation records present in the seed data.
+- Tracks workspace tasks across `todo`, `in_progress`, and `done` statuses.
 
 ## Clean-Room Disclaimer
 
-This repository is a public, clean-room reimplementation. It does not copy proprietary source code, private product behavior, private APIs, private datasets, customer data, or brand assets from any third party.
+This repository is a public, clean-room reimplementation. It does not copy proprietary source code, private product behavior, private APIs, private datasets, customer data, confidential workflows, credentials, proprietary documents, or brand assets from any third party.
 
-All included data is synthetic and created only for this demo.
+All included documents, questions, citations, connectors, tasks, owners, and workspace names are synthetic and created only for this demo.
+
+## Connector Disclaimer
+
+Connectors are mocked only. The CLI does not connect to Google Drive, Slack, Notion, Confluence, Jira, Salesforce, email, cloud storage, databases, or any other real system. Do not add real credentials or secrets to this repository.
+
+## Accuracy Disclaimer
+
+Outputs are deterministic examples produced from small synthetic seed data. They are not accuracy, completeness, retrieval quality, summarization quality, or enterprise capability claims. The cited answers demonstrate data flow and citation handling only.
 
 ## Non-Regulated Use Disclaimer
 
-This tool is for software demonstration and evaluation only. It is not intended for medical, financial, legal, compliance, safety-critical, employment, insurance, lending, housing, or other regulated decisions. Do not use it with protected health information, financial account data, legal case data, personal data, or production operational data.
+This tool is for software demonstration and evaluation only. It is not intended for medical, financial, legal, compliance, safety-critical, employment, insurance, lending, housing, or other regulated decisions. Do not use it with protected health information, financial account data, legal case data, personal data, proprietary documents, confidential workflows, or production operational data.
 
 ## Requirements
 
@@ -32,7 +42,7 @@ npm install
 
 ## Run
 
-Print a readiness report from the bundled synthetic seed data:
+Print a cited enterprise knowledge report from the bundled synthetic seed data:
 
 ```bash
 npm run demo
@@ -68,19 +78,21 @@ npm run build
 The CLI expects JSON with these top-level fields:
 
 - `generatedAt`: ISO-compatible timestamp string
-- `organization`: demo organization metadata
-- `stages`: ordered workflow stages with exit criteria
-- `resources`: synthetic owners with capacity points
-- `workItems`: synthetic tasks with owner, stage, priority, effort, risk, blockers, and tags
+- `workspace`: synthetic enterprise workspace metadata
+- `connectors`: mocked connector records with status and `mocked: true`
+- `documents`: synthetic documents with mock source URIs, classification, ingestion status, body text, and citations
+- `queries`: synthetic user questions with required citations and expected terms
+- `tasks`: workspace tasks with owner, status, and related synthetic documents
 
 See `data/seed.json` for a complete example.
 
 ## Validation Rules
 
-- IDs must be non-empty and unique within stages, resources, and work items.
-- Stage orders must be unique positive integers.
-- Work item owners and stages must reference existing records.
-- Blockers must reference existing work items and cannot self-reference.
-- Priority must be an integer from 1 through 5.
-- Effort must be a positive integer.
-- Risk must be a finite number from 0 through 1.
+- IDs must be non-empty and unique within each entity type.
+- Connectors must be mocked; real connectors and credentials are out of scope.
+- Document sources must use `mock-*` URIs.
+- Documents must be classified as `synthetic`.
+- Documents must reference existing connectors.
+- Queries must reference existing citations.
+- Tasks must reference existing documents.
+- Task statuses must be `todo`, `in_progress`, or `done`.

@@ -1,158 +1,186 @@
 import {
-  CascadeReport,
   CascadeSeed,
-  OwnerLoad,
-  StageSummary,
-  WorkItem,
-  WorkItemScore
+  Citation,
+  CitedAnswer,
+  Connector,
+  IngestionSummary,
+  KnowledgeDocument,
+  KnowledgeQuery,
+  KnowledgeReport,
+  RetrievedDocument,
+  TaskSummary
 } from "./types";
 
-export function createCascadeReport(seed: CascadeSeed): CascadeReport {
-  const ownerLoads = calculateOwnerLoads(seed);
-  const ownerUtilization = new Map(ownerLoads.map((load) => [load.ownerId, load.utilization]));
-  const workItemScores = seed.workItems
-    .map((item) => scoreWorkItem(item, ownerUtilization.get(item.ownerId) ?? 0))
-    .sort((left, right) => left.score - right.score || right.item.priority - left.item.priority);
-  const stageSummaries = seed.stages
-    .slice()
-    .sort((left, right) => left.order - right.order)
-    .map((stage) => summarizeStage(stage.id, seed, workItemScores));
-  const overallScore = roundScore(average(workItemScores.map((score) => score.score)));
+export function createKnowledgeReport(seed: CascadeSeed): KnowledgeReport {
+  const answers = seed.queries.map((query) => answerQuery(seed.documents, query));
 
   return {
-    organizationName: seed.organization.name,
+    workspaceName: seed.workspace.name,
     generatedAt: seed.generatedAt,
-    overallScore,
-    ownerLoads,
-    stageSummaries,
-    workItemScores,
-    recommendedActions: createRecommendedActions(ownerLoads, workItemScores)
+    ingestionSummaries: seed.connectors.map((connector) => summarizeConnector(connector, seed.documents)),
+    answers,
+    taskSummary: summarizeTasks(seed),
+    recommendedActions: createRecommendedActions(seed, answers)
   };
 }
 
-export function renderReport(report: CascadeReport): string {
+export function renderReport(report: KnowledgeReport): string {
   const lines: string[] = [
-    `Cascade Public Readiness Report`,
-    `Organization: ${report.organizationName}`,
+    "Cascade Public Enterprise Knowledge Report",
+    `Workspace: ${report.workspaceName}`,
     `Seed generated: ${report.generatedAt}`,
-    `Overall readiness: ${report.overallScore}/100`,
     "",
-    "Stage Summary"
+    "Mock Connector Ingestion"
   ];
 
-  report.stageSummaries.forEach((summary) => {
+  report.ingestionSummaries.forEach((summary) => {
     lines.push(
-      `- ${summary.stage.label}: ${summary.averageScore}/100 across ${summary.itemCount} item(s), ${summary.blockedCount} blocked`
+      `- ${summary.connectorName}: ${summary.connectorStatus}; indexed ${summary.indexedDocuments}, queued ${summary.queuedDocuments}, failed ${summary.failedDocuments}`
     );
   });
 
-  lines.push("", "Owner Load");
-  report.ownerLoads.forEach((load) => {
-    lines.push(
-      `- ${load.ownerName}: ${load.assignedPoints}/${load.capacityPoints} points (${Math.round(load.utilization * 100)}%)`
-    );
+  lines.push("", "Cited Answers");
+  report.answers.forEach((answer) => {
+    lines.push(`- ${answer.question}`);
+    lines.push(`  ${answer.answer}`);
+    lines.push(`  Citations: ${answer.citations.map((citation) => citation.label).join("; ")}`);
+    if (answer.unsupportedTerms.length > 0) {
+      lines.push(`  Unsupported expected terms: ${answer.unsupportedTerms.join(", ")}`);
+    }
   });
 
-  lines.push("", "Lowest Readiness Items");
-  report.workItemScores.slice(0, 3).forEach((score) => {
-    lines.push(`- ${score.item.title}: ${score.score}/100, priority ${score.item.priority}`);
-  });
+  lines.push("", "Workspace Tasks");
+  lines.push(
+    `- Todo: ${report.taskSummary.todo}; in progress: ${report.taskSummary.inProgress}; done: ${report.taskSummary.done}`
+  );
 
   lines.push("", "Recommended Actions");
-  report.recommendedActions.forEach((action) => {
-    lines.push(`- ${action}`);
-  });
+  report.recommendedActions.forEach((action) => lines.push(`- ${action}`));
 
   lines.push(
     "",
-    "Disclaimer: clean-room demo only; not for regulated medical, financial, legal, compliance, or production operational decisions."
+    "Disclaimer: clean-room synthetic enterprise knowledge demo only; no proprietary documents, real connectors, credentials, private datasets, or regulated decision support. Outputs are deterministic examples, not accuracy guarantees."
   );
 
   return lines.join("\n");
 }
 
-function calculateOwnerLoads(seed: CascadeSeed): OwnerLoad[] {
-  return seed.resources.map((resource) => {
-    const assignedPoints = seed.workItems
-      .filter((item) => item.ownerId === resource.id)
-      .reduce((total, item) => total + item.effortPoints, 0);
-
-    return {
-      ownerId: resource.id,
-      ownerName: resource.name,
-      capacityPoints: resource.capacityPoints,
-      assignedPoints,
-      utilization: assignedPoints / resource.capacityPoints
-    };
-  });
-}
-
-function scoreWorkItem(item: WorkItem, ownerUtilization: number): WorkItemScore {
-  const blockerPenalty = item.blockedBy.length * 12;
-  const riskPenalty = item.risk * 35;
-  const utilizationPenalty = Math.max(0, ownerUtilization - 1) * 18;
-  const priorityLift = item.priority * 1.5;
-  const score = clamp(roundScore(100 - blockerPenalty - riskPenalty - utilizationPenalty + priorityLift), 0, 100);
+function summarizeConnector(connector: Connector, documents: KnowledgeDocument[]): IngestionSummary {
+  const connectorDocuments = documents.filter((document) => document.connectorId === connector.id);
 
   return {
-    item,
-    score,
-    blockerCount: item.blockedBy.length,
-    ownerUtilization
+    connectorId: connector.id,
+    connectorName: connector.displayName,
+    connectorStatus: connector.status,
+    indexedDocuments: connectorDocuments.filter((document) => document.status === "indexed").length,
+    queuedDocuments: connectorDocuments.filter((document) => document.status === "queued").length,
+    failedDocuments: connectorDocuments.filter((document) => document.status === "failed").length
   };
 }
 
-function summarizeStage(stageId: string, seed: CascadeSeed, workItemScores: WorkItemScore[]): StageSummary {
-  const stage = seed.stages.find((candidate) => candidate.id === stageId);
-  if (!stage) {
-    throw new Error(`Unknown stage '${stageId}'`);
+function answerQuery(documents: KnowledgeDocument[], query: KnowledgeQuery): CitedAnswer {
+  const retrievedDocuments = retrieveDocuments(documents, query);
+  const citedDocuments = documents.filter((document) =>
+    document.citations.some((citation) => query.requiredCitationIds.includes(citation.id))
+  );
+  const citations = query.requiredCitationIds
+    .map((citationId) => findCitation(citedDocuments, citationId))
+    .filter((citation): citation is Citation => citation !== undefined);
+  const supportText = retrievedDocuments.map((match) => match.document.body.toLowerCase()).join(" ");
+  const unsupportedTerms = query.expectedTerms.filter((term) => !supportText.includes(term.toLowerCase()));
+
+  return {
+    queryId: query.id,
+    question: query.question,
+    answer: summarizeRetrievedKnowledge(query, retrievedDocuments),
+    citations,
+    retrievedDocuments,
+    unsupportedTerms
+  };
+}
+
+function retrieveDocuments(documents: KnowledgeDocument[], query: KnowledgeQuery): RetrievedDocument[] {
+  const queryTerms = tokenize(`${query.question} ${query.expectedTerms.join(" ")}`);
+
+  return documents
+    .filter((document) => document.status === "indexed")
+    .map((document) => {
+      const documentTerms = tokenize(`${document.title} ${document.body}`);
+      const matchedTerms = [...queryTerms].filter((term) => documentTerms.has(term));
+
+      return {
+        document,
+        score: matchedTerms.length,
+        matchedTerms
+      };
+    })
+    .filter((result) => result.score > 0)
+    .sort((left, right) => right.score - left.score || left.document.title.localeCompare(right.document.title))
+    .slice(0, 3);
+}
+
+function summarizeRetrievedKnowledge(query: KnowledgeQuery, retrievedDocuments: RetrievedDocument[]): string {
+  if (retrievedDocuments.length === 0) {
+    return "No indexed synthetic knowledge matched this query. Add evidence before producing a brief.";
   }
 
-  const stageScores = workItemScores.filter((score) => score.item.stageId === stageId);
+  const topTitles = retrievedDocuments.map((result) => result.document.title).join("; ");
+  const supportedTerms = query.expectedTerms.filter((term) =>
+    retrievedDocuments.some((result) => result.document.body.toLowerCase().includes(term.toLowerCase()))
+  );
+
+  return `Retrieved ${retrievedDocuments.length} synthetic source(s): ${topTitles}. Distilled guidance: ${supportedTerms.join(", ") || "review cited source notes"}.`;
+}
+
+function summarizeTasks(seed: CascadeSeed): TaskSummary {
   return {
-    stage,
-    itemCount: stageScores.length,
-    averageScore: roundScore(average(stageScores.map((score) => score.score))),
-    blockedCount: stageScores.filter((score) => score.blockerCount > 0).length
+    todo: seed.tasks.filter((task) => task.status === "todo").length,
+    inProgress: seed.tasks.filter((task) => task.status === "in_progress").length,
+    done: seed.tasks.filter((task) => task.status === "done").length
   };
 }
 
-function createRecommendedActions(ownerLoads: OwnerLoad[], workItemScores: WorkItemScore[]): string[] {
+function createRecommendedActions(seed: CascadeSeed, answers: CitedAnswer[]): string[] {
   const actions: string[] = [];
-  const mostBlocked = workItemScores.find((score) => score.blockerCount > 0);
-  const overloaded = ownerLoads.filter((load) => load.utilization > 1).sort((left, right) => right.utilization - left.utilization);
-  const lowest = workItemScores[0];
+  const needsAttention = seed.connectors.filter((connector) => connector.status === "needs_attention");
+  const openTasks = seed.tasks.filter((task) => task.status !== "done");
+  const unsupported = answers.filter((answer) => answer.unsupportedTerms.length > 0);
 
-  if (mostBlocked) {
-    actions.push(`Clear blockers for '${mostBlocked.item.title}' before advancing downstream work.`);
-  }
-
-  overloaded.forEach((load) => {
-    actions.push(`Rebalance ${load.ownerName}; assigned load exceeds capacity by ${load.assignedPoints - load.capacityPoints} point(s).`);
+  needsAttention.forEach((connector) => {
+    actions.push(`Review mocked connector '${connector.displayName}' before relying on newly ingested synthetic notes.`);
   });
 
-  if (lowest) {
-    actions.push(`Review '${lowest.item.title}' because it has the lowest readiness score.`);
-  }
+  openTasks.forEach((task) => {
+    actions.push(`Track workspace task '${task.title}' with owner ${task.owner}.`);
+  });
+
+  unsupported.forEach((answer) => {
+    actions.push(`Add synthetic evidence for '${answer.question}' covering: ${answer.unsupportedTerms.join(", ")}.`);
+  });
 
   if (actions.length === 0) {
-    actions.push("No immediate action required for this synthetic scenario.");
+    actions.push("No immediate action required for this synthetic workspace.");
   }
 
   return [...new Set(actions)];
 }
 
-function average(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
+function findCitation(documents: KnowledgeDocument[], citationId: string): Citation | undefined {
+  for (const document of documents) {
+    const citation = document.citations.find((candidate) => candidate.id === citationId);
+    if (citation) {
+      return citation;
+    }
   }
-  return values.reduce((total, value) => total + value, 0) / values.length;
+  return undefined;
 }
 
-function roundScore(value: number): number {
-  return Math.round(value * 10) / 10;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+function tokenize(value: string): Set<string> {
+  return new Set(
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, " ")
+      .split(/\s+/)
+      .filter((term) => term.length > 2)
+  );
 }

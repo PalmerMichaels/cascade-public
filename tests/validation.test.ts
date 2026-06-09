@@ -5,76 +5,97 @@ import { validateSeed } from "../src/validation";
 
 const validSeed: CascadeSeed = {
   generatedAt: "2026-01-15T09:00:00.000Z",
-  organization: {
-    name: "Synthetic Org",
-    description: "Synthetic-only test organization"
+  workspace: {
+    id: "ws-test",
+    name: "Synthetic Workspace",
+    description: "Synthetic-only workspace"
   },
-  stages: [
+  connectors: [
     {
-      id: "one",
-      label: "One",
-      order: 1,
-      exitCriteria: ["Ready"]
+      id: "conn-test",
+      kind: "drive",
+      displayName: "Mock Drive",
+      status: "connected",
+      mocked: true
     }
   ],
-  resources: [
+  documents: [
     {
-      id: "owner-one",
-      name: "Owner One",
-      capacityPoints: 8
+      id: "doc-test",
+      connectorId: "conn-test",
+      title: "Synthetic Brief",
+      source: "mock-drive://brief",
+      classification: "synthetic",
+      status: "indexed",
+      body: "Synthetic evidence for a cited brief.",
+      citations: [
+        {
+          id: "cite-test",
+          label: "Synthetic Brief, paragraph 1"
+        }
+      ]
     }
   ],
-  workItems: [
+  queries: [
     {
-      id: "item-one",
-      title: "Validated work",
-      ownerId: "owner-one",
-      stageId: "one",
-      priority: 3,
-      effortPoints: 2,
-      risk: 0.2,
-      blockedBy: [],
-      tags: ["test"]
+      id: "qry-test",
+      question: "What evidence supports the brief?",
+      requiredCitationIds: ["cite-test"],
+      expectedTerms: ["cited brief"]
+    }
+  ],
+  tasks: [
+    {
+      id: "task-test",
+      title: "Review synthetic brief",
+      status: "todo",
+      owner: "Ava Synthetic",
+      relatedDocumentIds: ["doc-test"]
     }
   ]
 };
 
 describe("validateSeed", () => {
-  it("accepts a valid seed", () => {
+  it("accepts a valid synthetic enterprise knowledge seed", () => {
     assert.deepEqual(validateSeed(validSeed), { ok: true, errors: [] });
   });
 
-  it("rejects unknown stage and owner references", () => {
+  it("rejects real connector configuration", () => {
     const invalid: CascadeSeed = {
       ...validSeed,
-      workItems: [
+      connectors: [
         {
-          ...validSeed.workItems[0],
-          ownerId: "missing-owner",
-          stageId: "missing-stage"
+          ...validSeed.connectors[0],
+          mocked: false
         }
       ]
     };
 
     const result = validateSeed(invalid);
     assert.equal(result.ok, false);
-    assert.match(result.errors.join("\n"), /unknown resource 'missing-owner'/);
-    assert.match(result.errors.join("\n"), /unknown stage 'missing-stage'/);
+    assert.match(result.errors.join("\n"), /real connectors and credentials are out of scope/);
   });
 
-  it("rejects self-blocking work items", () => {
+  it("rejects unknown citations and documents", () => {
     const invalid: CascadeSeed = {
       ...validSeed,
-      workItems: [
+      queries: [
         {
-          ...validSeed.workItems[0],
-          blockedBy: ["item-one"]
+          ...validSeed.queries[0],
+          requiredCitationIds: ["missing-citation"]
+        }
+      ],
+      tasks: [
+        {
+          ...validSeed.tasks[0],
+          relatedDocumentIds: ["missing-document"]
         }
       ]
     };
 
     const result = validateSeed(invalid);
     assert.equal(result.ok, false);
-    assert.match(result.errors.join("\n"), /cannot reference itself/);
+    assert.match(result.errors.join("\n"), /unknown citation 'missing-citation'/);
+    assert.match(result.errors.join("\n"), /unknown document 'missing-document'/);
   });
 });

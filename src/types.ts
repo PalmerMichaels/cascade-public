@@ -1,39 +1,60 @@
+export type ConnectorKind = "drive" | "chat" | "wiki" | "ticketing";
+export type ConnectorStatus = "connected" | "needs_attention" | "disabled";
+export type DocumentStatus = "indexed" | "queued" | "failed";
+export type TaskStatus = "todo" | "in_progress" | "done";
+
 export interface CascadeSeed {
   generatedAt: string;
-  organization: Organization;
-  stages: Stage[];
-  resources: Resource[];
-  workItems: WorkItem[];
+  workspace: Workspace;
+  connectors: Connector[];
+  documents: KnowledgeDocument[];
+  queries: KnowledgeQuery[];
+  tasks: WorkspaceTask[];
 }
 
-export interface Organization {
+export interface Workspace {
+  id: string;
   name: string;
   description: string;
 }
 
-export interface Stage {
+export interface Connector {
+  id: string;
+  kind: ConnectorKind;
+  displayName: string;
+  status: ConnectorStatus;
+  mocked: boolean;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  connectorId: string;
+  title: string;
+  source: string;
+  classification: "synthetic";
+  status: DocumentStatus;
+  body: string;
+  citations: Citation[];
+}
+
+export interface Citation {
   id: string;
   label: string;
-  order: number;
-  exitCriteria: string[];
 }
 
-export interface Resource {
+export interface KnowledgeQuery {
   id: string;
-  name: string;
-  capacityPoints: number;
+  question: string;
+  requiredCitationIds: string[];
+  expectedTerms: string[];
 }
 
-export interface WorkItem {
+export interface WorkspaceTask {
   id: string;
   title: string;
-  ownerId: string;
-  stageId: string;
-  priority: number;
-  effortPoints: number;
-  risk: number;
-  blockedBy: string[];
-  tags: string[];
+  status: TaskStatus;
+  owner: string;
+  relatedDocumentIds: string[];
 }
 
 export interface ValidationResult {
@@ -41,34 +62,41 @@ export interface ValidationResult {
   errors: string[];
 }
 
-export interface OwnerLoad {
-  ownerId: string;
-  ownerName: string;
-  capacityPoints: number;
-  assignedPoints: number;
-  utilization: number;
+export interface IngestionSummary {
+  connectorId: string;
+  connectorName: string;
+  connectorStatus: ConnectorStatus;
+  indexedDocuments: number;
+  queuedDocuments: number;
+  failedDocuments: number;
 }
 
-export interface WorkItemScore {
-  item: WorkItem;
+export interface RetrievedDocument {
+  document: KnowledgeDocument;
   score: number;
-  blockerCount: number;
-  ownerUtilization: number;
+  matchedTerms: string[];
 }
 
-export interface StageSummary {
-  stage: Stage;
-  itemCount: number;
-  averageScore: number;
-  blockedCount: number;
+export interface CitedAnswer {
+  queryId: string;
+  question: string;
+  answer: string;
+  citations: Citation[];
+  retrievedDocuments: RetrievedDocument[];
+  unsupportedTerms: string[];
 }
 
-export interface CascadeReport {
-  organizationName: string;
+export interface TaskSummary {
+  todo: number;
+  inProgress: number;
+  done: number;
+}
+
+export interface KnowledgeReport {
+  workspaceName: string;
   generatedAt: string;
-  overallScore: number;
-  ownerLoads: OwnerLoad[];
-  stageSummaries: StageSummary[];
-  workItemScores: WorkItemScore[];
+  ingestionSummaries: IngestionSummary[];
+  answers: CitedAnswer[];
+  taskSummary: TaskSummary;
   recommendedActions: string[];
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createCascadeReport, renderReport } from "./report";
+import { createKnowledgeReport, renderReport } from "./report";
 import { assertValidSeed, validateSeed } from "./validation";
 
 const DEFAULT_SEED_PATH = "data/seed.json";
@@ -41,7 +41,7 @@ export function main(argv: string[] = process.argv.slice(2)): number {
   }
 
   assertValidSeed(parsed);
-  console.log(renderReport(createCascadeReport(parsed)));
+  console.log(renderReport(createKnowledgeReport(parsed)));
   return 0;
 }
 
@@ -61,7 +61,7 @@ function printHelp(): void {
   console.log(`Cascade Public CLI
 
 Usage:
-  cascade-public demo [seed.json]      Validate seed data and print a readiness report
+  cascade-public demo [seed.json]      Validate seed data and print a cited knowledge report
   cascade-public validate [seed.json]  Validate seed data only
 
 Default seed path: ${DEFAULT_SEED_PATH}`);
